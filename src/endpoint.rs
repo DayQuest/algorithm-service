@@ -4,7 +4,7 @@ use axum::{http::StatusCode, Extension, Json};
 use log::{debug, error, info, warn};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 
 use crate::{
     algorithm,
@@ -24,7 +24,7 @@ pub struct ScoreVideoRequest {
 
 //#[debug_handler]
 pub async fn score_video(
-    Extension(db_pool): Extension<Arc<MySqlPool>>,
+    Extension(db_pool): Extension<Arc<PgPool>>,
     Extension(config): Extension<Arc<Mutex<Config>>>,
     Json(payload): Json<ScoreVideoRequest>,
 ) -> Result<Json<ScoreVideoResponse>, StatusCode> {
@@ -55,7 +55,7 @@ pub struct PersonalizeVideoRequest {
 
 //#[debug_handler]
 pub async fn score_video_personalized(
-    Extension(db_pool): Extension<Arc<MySqlPool>>,
+    Extension(db_pool): Extension<Arc<PgPool>>,
     Extension(config): Extension<Arc<Mutex<Config>>>,
     Json(payload): Json<PersonalizeVideoRequest>,
 ) -> Result<Json<PersonalizeScoreResponse>, StatusCode> {
@@ -94,7 +94,7 @@ pub struct NextVideosResponse {
 
 //#[debug_handler]
 pub async fn next_videos(
-    Extension(db_pool): Extension<Arc<MySqlPool>>,
+    Extension(db_pool): Extension<Arc<PgPool>>,
     Extension(config): Extension<Arc<Mutex<Config>>>,
     Json(payload): Json<NextVideosRequest>,
 ) -> Result<Json<NextVideosResponse>, StatusCode> {

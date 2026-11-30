@@ -10,7 +10,7 @@ use crate::{
 };
 use log::debug;
 use rand::{distr::{weighted::WeightedIndex, Distribution}, random_bool};
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 
 fn sort_out_repeated_videos(config: &Config, videos: &mut Vec<Video>, user: &User) {
     let videos_set: HashSet<_> = videos.iter().map(|video| video.uuid.clone()).collect();
@@ -109,7 +109,7 @@ fn select_high_or_low_score_video(
 pub async fn next_videos(
     user: &User,
     config: &Config,
-    db_pool: &MySqlPool,
+    db_pool: &PgPool,
 ) -> Result<Vec<Video>, Box<dyn Error>> {
     let start_time = Instant::now();
     debug!(
@@ -170,6 +170,10 @@ pub async fn next_videos(
             );
         }
     }
+
+    // A video can be selected from both the random and hashtag pools.
+    let mut seen = HashSet::new();
+    final_sort.retain(|video| seen.insert(video.uuid.clone()));
 
     debug!(
         "Next Video Selecting took: {} ms",

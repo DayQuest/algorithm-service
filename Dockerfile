@@ -3,11 +3,7 @@ FROM rust:latest as builder
 WORKDIR /app
 
 COPY Cargo.toml Cargo.lock ./
-
-RUN mkdir -p src && echo "fn main() {}" > src/main.rs
-RUN cargo build --release && rm -rf target/release/deps/dayquest_algorithm*
-
-COPY . .
+COPY src ./src
 
 RUN cargo build --release
 
@@ -23,4 +19,3 @@ COPY --from=builder /app/target/release/dayquest_algorithm /app/dayquest_algorit
 COPY config.json /app/config.json
 
 CMD ["/app/dayquest_algorithm"]
-

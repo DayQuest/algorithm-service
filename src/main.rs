@@ -3,15 +3,19 @@ use std::{
 };
 
 use axum::{
-    middleware, routing::{get, post}, serve, Extension, Router
+    http::{header, Method},
+    middleware,
+    routing::{get, post},
+    serve, Extension, Router,
 };
 use colored::Colorize;
 use config::{Config, DATABASE_CONN_URL_KEY, HOST_IP_KEY, HOST_PORT_KEY};
 use dotenv::dotenv;
 use env_logger::{Builder, Env};
 use log::{debug, error, info};
-use sqlx::{mysql::MySqlPoolOptions, MySqlPool};
+use sqlx::{postgres::PgPoolOptions, PgPool};
 use tokio::net::TcpListener;
+use tower_http::cors::{Any, CorsLayer};
 
 mod algorithm;
 mod auth;
@@ -102,7 +106,11 @@ async fn main() {
 }
 
 
-fn app(config: Config, db_pool: MySqlPool) -> Router {
+fn app(config: Config, db_pool: PgPool) -> Router {
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]);
     let jwt_router = Router::new()
         .route("/scoreVideo", post(endpoint::score_video))
         .route(
@@ -117,27 +125,26 @@ fn app(config: Config, db_pool: MySqlPool) -> Router {
         .route("/setConfig", post(endpoint::set_config))
         .layer(middleware::from_fn(auth::internal_secret_middleware));
 
-    let final_router =
-        Router::merge(jwt_router, internal_router)
+    Router::merge(jwt_router, internal_router)
         .layer(Extension(Arc::new(Mutex::new(config))))
-        .layer(Extension(Arc::new(db_pool)));
-        
-
-    final_router
+        .layer(Extension(Arc::new(db_pool)))
+        .layer(cors)
 }
 
-async fn connect_db(config: &Config) -> Result<MySqlPool, sqlx::Error> {
+async fn connect_db(config: &Config) -> Result<PgPool, sqlx::Error> {
     let connection_url = env::var(DATABASE_CONN_URL_KEY).unwrap_or_else(|_| {
         error!("Failed to get database connection URL from environment");
         exit(0);
     });
 
-    let pool = MySqlPoolOptions::new()
+    let pool = PgPoolOptions::new()
         .max_connections(config.max_dbpool_connections)
         .connect(&connection_url)
         .await?;
 
-    let row: (String,) = sqlx::query_as("SELECT DATABASE()").fetch_one(&pool).await?;
+    let row: (String,) = sqlx::query_as("SELECT current_database()")
+        .fetch_one(&pool)
+        .await?;
 
     info!("Established connection to database: {}", row.0);
     Ok(pool)
