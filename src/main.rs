@@ -3,7 +3,7 @@ use std::{
 };
 
 use axum::{
-    http::{header, Method},
+    http::{header, HeaderValue, Method},
     middleware,
     routing::{get, post},
     serve, Extension, Router,
@@ -15,7 +15,7 @@ use env_logger::{Builder, Env};
 use log::{debug, error, info};
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use tokio::net::TcpListener;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
 mod algorithm;
 mod auth;
@@ -106,9 +106,30 @@ async fn main() {
 }
 
 
+/// Env var holding the comma-separated browser origins allowed to call this
+/// service, e.g. `https://app.dayquest.de,https://dayquest.de`. Set it in
+/// production; when unset or empty every origin is allowed (local dev only).
+const CORS_ALLOWED_ORIGINS_KEY: &str = "CORS_ALLOWED_ORIGINS";
+
+fn cors_allow_origin(raw: Option<String>) -> AllowOrigin {
+    let origins: Vec<HeaderValue> = raw
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|origin| !origin.is_empty())
+        .filter_map(|origin| HeaderValue::from_str(origin).ok())
+        .collect();
+
+    if origins.is_empty() {
+        AllowOrigin::from(Any)
+    } else {
+        AllowOrigin::list(origins)
+    }
+}
+
 fn app(config: Config, db_pool: PgPool) -> Router {
     let cors = CorsLayer::new()
-        .allow_origin(Any)
+        .allow_origin(cors_allow_origin(env::var(CORS_ALLOWED_ORIGINS_KEY).ok()))
         .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]);
     let jwt_router = Router::new()
