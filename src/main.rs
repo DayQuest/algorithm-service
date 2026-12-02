@@ -3,15 +3,19 @@ use std::{
 };
 
 use axum::{
-    middleware, routing::{get, post}, serve, Extension, Router
+    http::{header, HeaderValue, Method},
+    middleware,
+    routing::{get, post},
+    serve, Extension, Router,
 };
 use colored::Colorize;
 use config::{Config, DATABASE_CONN_URL_KEY, HOST_IP_KEY, HOST_PORT_KEY};
 use dotenv::dotenv;
 use env_logger::{Builder, Env};
 use log::{debug, error, info};
-use sqlx::{mysql::MySqlPoolOptions, MySqlPool};
+use sqlx::{postgres::PgPoolOptions, PgPool};
 use tokio::net::TcpListener;
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
 mod algorithm;
 mod auth;
@@ -51,7 +55,7 @@ async fn main() {
 
     debug!(
         "JWT: {}",
-        auth::gen_token("testusername".into(), "testid".into()).unwrap_or_else(|e| {
+        auth::gen_token("testing".to_string()).unwrap_or_else(|e| {
             error!("Failed to generate test JWT: {}", e);
             "Invalid Token".to_string()
         })
@@ -102,14 +106,39 @@ async fn main() {
 }
 
 
-fn app(config: Config, db_pool: MySqlPool) -> Router {
+/// Env var holding the comma-separated browser origins allowed to call this
+/// service, e.g. `https://app.dayquest.de,https://dayquest.de`. Set it in
+/// production; when unset or empty every origin is allowed (local dev only).
+const CORS_ALLOWED_ORIGINS_KEY: &str = "CORS_ALLOWED_ORIGINS";
+
+fn cors_allow_origin(raw: Option<String>) -> AllowOrigin {
+    let origins: Vec<HeaderValue> = raw
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|origin| !origin.is_empty())
+        .filter_map(|origin| HeaderValue::from_str(origin).ok())
+        .collect();
+
+    if origins.is_empty() {
+        AllowOrigin::from(Any)
+    } else {
+        AllowOrigin::list(origins)
+    }
+}
+
+fn app(config: Config, db_pool: PgPool) -> Router {
+    let cors = CorsLayer::new()
+        .allow_origin(cors_allow_origin(env::var(CORS_ALLOWED_ORIGINS_KEY).ok()))
+        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]);
     let jwt_router = Router::new()
         .route("/scoreVideo", post(endpoint::score_video))
         .route(
             "/scoreVideoPersonalized",
             post(endpoint::score_video_personalized),
         )
-        .route("/nextVideos", get(endpoint::next_videos))
+        .route("/nextVideos", post(endpoint::next_videos))
         .layer(middleware::from_fn(auth::jwt_middleware));
 
     let internal_router = Router::new()
@@ -117,24 +146,26 @@ fn app(config: Config, db_pool: MySqlPool) -> Router {
         .route("/setConfig", post(endpoint::set_config))
         .layer(middleware::from_fn(auth::internal_secret_middleware));
 
-
     Router::merge(jwt_router, internal_router)
         .layer(Extension(Arc::new(Mutex::new(config))))
         .layer(Extension(Arc::new(db_pool)))
+        .layer(cors)
 }
 
-async fn connect_db(config: &Config) -> Result<MySqlPool, sqlx::Error> {
+async fn connect_db(config: &Config) -> Result<PgPool, sqlx::Error> {
     let connection_url = env::var(DATABASE_CONN_URL_KEY).unwrap_or_else(|_| {
         error!("Failed to get database connection URL from environment");
         exit(0);
     });
 
-    let pool = MySqlPoolOptions::new()
+    let pool = PgPoolOptions::new()
         .max_connections(config.max_dbpool_connections)
         .connect(&connection_url)
         .await?;
 
-    let row: (String,) = sqlx::query_as("SELECT DATABASE()").fetch_one(&pool).await?;
+    let row: (String,) = sqlx::query_as("SELECT current_database()")
+        .fetch_one(&pool)
+        .await?;
 
     info!("Established connection to database: {}", row.0);
     Ok(pool)

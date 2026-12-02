@@ -4,10 +4,12 @@ use axum::{http::StatusCode, Extension, Json};
 use log::{debug, error, info, warn};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 
 use crate::{
-    algorithm, auth::Claims, config::{self, Config}, database::{DatabaseModel, User, Video}
+    algorithm,
+    config::{self, Config},
+    database::{DatabaseModel, User, Video},
 };
 
 #[derive(Deserialize, Serialize)]
@@ -22,7 +24,7 @@ pub struct ScoreVideoRequest {
 
 //#[debug_handler]
 pub async fn score_video(
-    Extension(db_pool): Extension<Arc<MySqlPool>>,
+    Extension(db_pool): Extension<Arc<PgPool>>,
     Extension(config): Extension<Arc<Mutex<Config>>>,
     Json(payload): Json<ScoreVideoRequest>,
 ) -> Result<Json<ScoreVideoResponse>, StatusCode> {
@@ -42,31 +44,29 @@ pub async fn score_video(
 #[derive(Deserialize, Serialize)]
 pub struct PersonalizeScoreResponse {
     score: f64,
-    
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonalizeVideoRequest {
+    user_id: String,
     video_id: String,
 }
 
 //#[debug_handler]
 pub async fn score_video_personalized(
-    Extension(db_pool): Extension<Arc<MySqlPool>>,
+    Extension(db_pool): Extension<Arc<PgPool>>,
     Extension(config): Extension<Arc<Mutex<Config>>>,
-    Extension(claims): Extension<Claims>,
     Json(payload): Json<PersonalizeVideoRequest>,
 ) -> Result<Json<PersonalizeScoreResponse>, StatusCode> {
     let config = config.lock().unwrap().clone();
     match Video::from_db(&payload.video_id, &db_pool, &config).await {
-        Ok(video) => match User::from_db(&claims.user_id, &db_pool, &config).await {
+        Ok(video) => match User::from_db(&payload.user_id, &db_pool, &config).await {
             Ok(user) => {
                 let score =
                     algorithm::score_video_personalized(&user, &video, &config);
                 Ok(Json(PersonalizeScoreResponse { score }))
             }
-            
 
             Err(why) => {
                 error!("Error retrieving user data: {}", why);
@@ -81,6 +81,11 @@ pub async fn score_video_personalized(
     }
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NextVideosRequest {
+    user_id: String,
+}
 
 #[derive(Deserialize, Serialize)]
 pub struct NextVideosResponse {
@@ -89,24 +94,24 @@ pub struct NextVideosResponse {
 
 //#[debug_handler]
 pub async fn next_videos(
-    Extension(db_pool): Extension<Arc<MySqlPool>>,
+    Extension(db_pool): Extension<Arc<PgPool>>,
     Extension(config): Extension<Arc<Mutex<Config>>>,
-    Extension(claims): Extension<Claims>,
+    Json(payload): Json<NextVideosRequest>,
 ) -> Result<Json<NextVideosResponse>, StatusCode> {
     let start_time = Instant::now();
     let config = config.lock().unwrap().clone();
-    let user: User = User::from_db(&claims.user_id, &db_pool, &config)
+    let user = User::from_db(&payload.user_id, &db_pool, &config)
         .await
-        .map_err(|why| {
+        .or_else(|why| {
             warn!("Fetching user failed: {why}");
-            StatusCode::NOT_FOUND
+            return Err(StatusCode::NOT_FOUND);
         })?;
     
     let videos = algorithm::next_videos(&user, &config, &db_pool)
         .await
-        .map_err(|why| {
+        .or_else(|why| {
             error!("Next Videos Algorithm failed: {why}");
-            StatusCode::INTERNAL_SERVER_ERROR
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
         })?
         .iter()
         .map(|video| video.uuid.clone())
@@ -121,6 +126,11 @@ pub async fn get_config(
     Extension(config): Extension<Arc<Mutex<Config>>>,
 ) -> Result<Json<Config>, StatusCode> {
     Ok(Json((*config.lock().unwrap()).clone()))
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct SetConfigRequest {
+    uuid: String,
 }
 
 //#[debug_handler]

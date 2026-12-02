@@ -10,7 +10,7 @@ use crate::{
 };
 use log::debug;
 use rand::{distr::{weighted::WeightedIndex, Distribution}, random_bool};
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 
 fn sort_out_repeated_videos(config: &Config, videos: &mut Vec<Video>, user: &User) {
     let videos_set: HashSet<_> = videos.iter().map(|video| video.uuid.clone()).collect();
@@ -108,7 +108,7 @@ fn select_high_or_low_score_video(
 pub async fn next_videos(
     user: &User,
     config: &Config,
-    db_pool: &MySqlPool,
+    db_pool: &PgPool,
 ) -> Result<Vec<Video>, Box<dyn Error>> {
     let start_time = Instant::now();
     debug!(
@@ -170,6 +170,10 @@ pub async fn next_videos(
         }
     }
 
+    // A video can be selected from both the random and hashtag pools.
+    let mut seen = HashSet::new();
+    final_sort.retain(|video| seen.insert(video.uuid.clone()));
+
     debug!(
         "Next Video Selecting took: {} ms",
         start_time.elapsed().as_millis()
@@ -196,8 +200,13 @@ pub fn score_video(video: &Video, config: &Config) -> f64 {
     //Multiply score by avg. viewtime per view
     let total_votes = video.upvotes + video.downvotes;
     if video.views != 0 {
-        score *= (video.viewtime_seconds as f64 / video.views as f64)
-            * config.scoring.viewtime_per_view_strength;
+        // The current schema does not persist view time yet. Only apply the
+        // view-time multiplier when real watch time is available, otherwise
+        // every video would collapse to a score of zero.
+        if video.viewtime_seconds > 0 {
+            score *= (video.viewtime_seconds as f64 / video.views as f64)
+                * config.scoring.viewtime_per_view_strength;
+        }
 
         if total_votes != 0 {
             let upvote_ratio = video.upvotes as f64 / total_votes as f64;

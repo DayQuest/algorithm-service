@@ -17,31 +17,6 @@ pub const DATABASE_CONN_URL_KEY: &str = "DATABASE_CONNECTION_URL";
 pub const HOST_IP_KEY: &str = "HOST_IP";
 pub const HOST_PORT_KEY: &str = "SERVER_PORT";
 
-// Tables
-pub const DB_VIDEO_TABLE: &str = "video";
-pub const DB_LIKED_VIDEOS_TABLE: &str = "liked_videos";
-pub const DB_VIEWED_VIDEOS_TABLE: &str = "viewed_video";
-// pub const DB_COMMENT_TABLE: &str = "comments";
-pub const DB_USER_FOLLOWED_USER_TABLE: &str = "user_followed_users";
-pub const VIDEO_READY_STATUS: &str = "3";
-pub const DB_USER_LIKED_HASHTAGS_TABLE: &str = "user_liked_hashtags";
-
-// Columns
-pub const VIEWED_AT_COLUMN: &str = "viewed_at";
-pub const USER_ID_COLUMN: &str = "user_id";
-pub const VIDEO_STATUS_COLUMN: &str = "status";
-pub const FOLLOWED_USERS_COLUMN: &str = "followed_users";
-pub const UUID_COLUMN: &str = "uuid";
-pub const VIDEO_COMMENTS_COLUMN: &str = "comments";
-pub const VIDEO_ID_COLUMN: &str = "video_id";
-pub const HASHTAG_ID_COLUMN: &str = "hashtag_id";
-pub const VIDEO_UP_VOTES_COLUMN: &str = "up_votes";
-pub const VIDEO_HASHTAGS_COLUMN: &str = "hashtags";
-pub const VIDEO_DOWN_VOTES_COLUMN: &str = "down_votes";
-pub const VIDEO_VIEWS_COLUMN: &str = "views";
-pub const VIDEO_VIEWTIME_COLUMN: &str = "viewtime_seconds";
-pub const TIMESTAMP_COLUMN: &str = "timestamp";
-
 pub fn load() -> Config {
     let config = Figment::new().merge(Json::file(FILE_PATH));
 
