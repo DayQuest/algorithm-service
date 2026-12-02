@@ -151,7 +151,7 @@ impl DatabaseModel<Video> for Video {
                     down_votes,
                     views
              FROM video_schema.videos
-             WHERE uuid = $1::uuid AND status = $2 AND deleted = FALSE",
+             WHERE uuid = $1::uuid AND status = $2 AND deleted = FALSE AND group_uuid IS NULL",
         )
         .bind(uuid)
         .bind(VIDEO_READY_STATUS)
@@ -171,7 +171,7 @@ async fn fetch_random_videos(config: &Config, db_pool: &PgPool) -> Result<Vec<Vi
                 down_votes,
                 views
          FROM video_schema.videos
-         WHERE status = $1 AND deleted = FALSE
+         WHERE status = $1 AND deleted = FALSE AND group_uuid IS NULL
          ORDER BY random()
          LIMIT $2",
     )
@@ -197,7 +197,7 @@ async fn fetch_hashtag_videos(
                 v.views
          FROM video_schema.videos v
          JOIN video_schema.video_hashtags vh ON vh.video_uuid = v.uuid
-         WHERE v.status = $1 AND v.deleted = FALSE AND vh.hashtag = $2
+         WHERE v.status = $1 AND v.deleted = FALSE AND v.group_uuid IS NULL AND vh.hashtag = $2
          ORDER BY random()
          LIMIT $3",
     )
